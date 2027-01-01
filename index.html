@@ -41,7 +41,7 @@ em{font:600 2.9cqw system-ui;background:#ffe1a0;color:#32331c;border-radius:1em;
 strong{display:block;font-size:4.8cqw;color:#ffdfa0;margin-bottom:.6cqw}
 footer{margin-top:3cqw;font-size:3.4cqw}
 .buttons{background:#001f1c88;border:1px solid #ffe6b533;border-radius:4em;padding:.8cqw}
-.buttons button{padding:1.6cqw 4cqw;border-radius:4em}
+.buttons button{padding:1.6cqw 2.3cqw;border-radius:4em}
 .on,.gold{background:linear-gradient(#ffeab5,#edc37e);color:#29382b;font-weight:bold}
 #reset{display:flex;align-items:center;gap:1cqw;padding:2cqw}
 dialog{background:#083e36;color:#fff3d8;width:min(90vw,380px);border:1px solid #d3b276;border-radius:20px;padding:24px;line-height:1.65}
@@ -53,9 +53,10 @@ dialog button{padding:10px 18px;border-radius:24px;margin-top:12px}
 <main>
 <header><button class=icon id=help aria-label=玩法><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 1 1 8 4q-3 2-3 4M12 20v.2"/></svg></button><i class=line></i><h1>麻雀接龍</h1><i class="line rev"></i><button class=icon id=sound aria-label=音效><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path id=waves d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button></header>
 <section></section><div class=middle aria-live=polite><div class=fan></div><div class=info></div></div><section></section>
-<footer><div class=buttons><button id=solo>人機對戰</button><button id=duo>雙人對戰</button></div><button id=reset><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></svg>重新開局</button></footer>
+<footer><div class=buttons><button id=solo>人機對戰</button><button id=duo>同機雙人</button><button id=online>連線對戰</button></div><button id=reset><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></svg>重新開局</button></footer>
 </main><dialog></dialog>
-<script>
+<script src="peer.js"></script><script>
+let room=null
 const $=s=>document.querySelector(s), modal=$('dialog'), ranks='一二三四五六七八九'
 let deck,turn,held,score,steps,timer,busy,dual=false,muted=false,ctx
 function face(id){
@@ -80,10 +81,10 @@ function allowed(i){
  return Math.floor(i/36)===turn&&(held===null?deck[i]>=0:deck[i]!==-2&&i%9===held%9)
 }
 const bot=()=>turn===1&&!dual
-const player=p=>dual?'玩家'+(p?'二':'一'):p?'電腦':'你'
+const player=p=>room?(p===room.side?'你':'對手'):dual?'玩家'+(p?'二':'一'):p?'電腦':'你'
 function render(){
  clearTimeout(timer)
- $('#solo').className=dual?'':'on';$('#duo').className=dual?'on':''
+ $('#solo').className=dual?'':'on';$('#online').className=room?'on':'';$('#duo').className=dual&&!room?'on':''
  let done=score[turn]===36
  document.querySelectorAll('section').forEach((section,k)=>{
  let p=1-k
@@ -91,15 +92,22 @@ function render(){
  let grid=section.lastChild
  for(let i=p*36;i<(p+1)*36;i++){
  let b=document.createElement('button'),v=deck[i]
- b.disabled=done||bot()||!allowed(i)
+ b.disabled=(room&&(!room.ready||room.pending||turn!==room.side))||done||bot()||!allowed(i)
  b.className='tile '+(v===-1?'hole':v===-2?'':'back')+(!b.disabled&&held!==null?' target':'')
  if(v===-2)b.innerHTML=face(p*9+i%9)
  b.setAttribute('aria-label','第'+(i%9+1)+'列 '+(v===-1?'空位':v===-2?'已排好':'暗牌'))
- b.onclick=()=>move(i,b);grid.append(b)
+ b.onclick=()=>play(i,b);grid.append(b)
  }
  })
  $('.fan').innerHTML=held===null?tile(11)+tile(4)+tile(0):tile(held)
  $('.info').innerHTML='<strong>'+(done?player(turn)+'贏咗！':held===null?(steps?'斷纜 · ':'')+'輪到'+player(turn):player(turn)+' · '+ranks[held%9]+(turn?'萬':'筒'))+'</strong>'+(done?'已經排齊 36 隻牌':bot()?'電腦揀牌中…':held===null?'揀一隻自己嘅暗牌翻開':'揀第 '+(held%9+1)+' 列嘅發光牌位')
+ if(room){
+  if(!room.ready)$('.info').innerHTML='<strong>等待連線</strong>撳「連線對戰」查看房間'
+  else if(!done&&(room.side!==turn||room.pending))$('.info').innerHTML='<strong>連線中 · '+(room.side?'你係萬子':'你係筒子')+'</strong>等待對手…'
+  if(done&&room.side)$('.info').innerHTML+='<br>等房主開新局'
+  if(room.ready&&!room.side)room.conn.send({type:'board',deck:deck.map(v=>v<0?v:0),turn,held,score,steps})
+  return
+ }
  if(done)popup(player(turn)+'贏咗！','筒子 '+score[0]+'　對　萬子 '+score[1],()=>start(dual),'再玩一局')
  else if(bot()&&!modal.open)timer=setTimeout(()=>{
  let list=deck.map((_,i)=>i).filter(allowed),i=list[Math.floor(Math.random()*list.length)]
@@ -116,7 +124,7 @@ function clickSound(){
  }
 }
 async function move(i,b){
- if(busy||modal.open||!allowed(i))return
+ if(busy||(!room&&modal.open)||!allowed(i))return
  busy=true;steps++;clickSound()
  let a=b.getBoundingClientRect(),c=$('.fan').getBoundingClientRect(),dx=c.x+c.width/2-a.x-a.width/2,dy=c.y+c.height/2-a.y-a.height/2
  let fly='translate('+dx+'px,'+dy+'px) scale(1.13)'
@@ -147,10 +155,105 @@ function popup(title,msg,fn,label){
 }
 modal.onclose=()=>{if(bot()&&score[turn]<36)render()}
 $('#help').onclick=()=>popup('點樣玩？','筒子先手，喺自己嗰邊揀一隻暗牌翻開。<br><br>筒子歸下方，萬子歸上方。按牌面數字，揀相應直列嘅發光位置換牌。換出邊家嘅牌，就輪到嗰家繼續。<br><br>填咗空位就斷纜，由另一家重新翻暗牌。先排好 36 隻就贏。雙人模式可以兩個人用同一部機輪流玩。')
-function change(mode){if(steps)popup('重新開局？','而家呢局嘅進度會清除。',()=>start(mode),'開新局');else start(mode)}
-$('#reset').onclick=()=>change(dual)
+function change(mode){if(room)return leave(mode);if(steps)popup('重新開局？','而家呢局嘅進度會清除。',()=>start(mode),'開新局');else start(mode)}
+$('#reset').onclick=()=>room?room.side?popup('等房主開局','只有房主可以重新開局。'):popup('重新開局？','雙方會一齊重新開始。',()=>start(true),'開新局'):change(dual)
 $('#solo').onclick=()=>dual&&change(false)
-$('#duo').onclick=()=>!dual&&change(true)
+$('#duo').onclick=()=>room?leave(true):!dual&&change(true)
 $('#sound').onclick=()=>{muted=!muted;$('#waves').style.visibility=muted?'hidden':'visible';if(!muted)clickSound()}
+function play(i,b){
+ if(!room)return move(i,b)
+ if(!room.ready||room.pending||room.side!==turn||busy)return
+ if(room.side){
+  room.pending=true
+  room.conn.send({type:'move',i,steps})
+  render()
+ }else move(i,b)
+}
+function leave(mode){
+ popup('離開房間？','離開會結束今次連線。',()=>{
+  const old=room
+  room=null
+  clearInterval(old.watch)
+  old.peer.destroy()
+  history.replaceState(null,'',location.pathname)
+  start(mode)
+ },'離開')
+}
+function lobby(){
+ const r=room
+ if(!r||busy)return
+ const link=location.href.split('#')[0]+'#room='+r.id
+ const invite=!r.side&&r.id&&!r.ready
+ modal.innerHTML='<h2>'+(r.ready?'已連線':invite?'邀請朋友':'連線對戰')+'</h2><p>'+(r.error|| (r.ready?'你係'+(r.side?'萬子':'筒子'):invite?'將連結傳畀一位朋友，保持網頁開啟。朋友加入後即刻開局。':'正在連接房間…'))+'</p>'+
+ (invite?'<input readonly style="width:100%;padding:10px;font-size:16px" id=url><button class=gold id=copy>複製邀請連結</button>':'')+
+ '<button id=exit>離開房間</button><button id=back>返回</button>'
+ modal.onclick=null
+ if(invite){
+  $('#url').value=link
+  $('#copy').onclick=async e=>{
+   try{await navigator.clipboard.writeText(link);e.target.textContent='已複製！'}
+   catch{$('#url').select();e.target.textContent='請手動複製'}
+  }
+ }
+ $('#exit').onclick=()=>{modal.close();leave(false)}
+ $('#back').onclick=()=>modal.close()
+ modal.showModal()
+}
+function connectRoom(id){
+ if(!window.Peer)return popup('未能連線','請重新整理網頁再試。')
+ const r=room={side:id?1:0,id,peer:new Peer({secure:true}),last:Date.now()}
+ start(true)
+ lobby()
+ function fail(){
+  if(room!==r||r.error)return
+  r.ready=false
+  r.error='連線中斷或房間未能加入。請離開再開房，或試用其他網絡。'
+  clearInterval(r.watch)
+  r.peer.destroy()
+  render()
+  if(busy)setTimeout(()=>{if(room===r)lobby()},400)
+  else lobby()
+ }
+ function attach(c){
+  if(room!==r||r.conn){c.close();return}
+  r.conn=c;r.last=Date.now()
+  c.on('close',fail)
+  c.on('error',fail)
+  c.on('open',()=>{
+   if(room!==r||r.error)return
+   r.last=Date.now()
+   if(!id){r.ready=true;modal.close();render()}
+  })
+  c.on('data',m=>{
+   if(room!==r||r.error||!m)return
+   r.last=Date.now()
+   if(id&&m.type==='board'&&Array.isArray(m.deck)&&m.deck.length===72&&m.deck.every(v=>[0,-1,-2].includes(v))&&[0,1].includes(m.turn)&&(m.held===null||Number.isInteger(m.held)&&m.held>=0&&m.held<18)&&Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)&&Number.isInteger(m.steps)){
+    if(!r.ready)modal.close()
+    r.ready=true;r.pending=false
+    ;({deck,turn,held,score,steps}=m)
+    render()
+    if(steps)clickSound()
+   }else if(!id&&m.type==='move'&&r.ready&&turn===1&&!score.includes(36)&&steps===m.steps&&Number.isInteger(m.i)&&allowed(m.i)){
+    move(m.i,document.querySelectorAll('.grid button')[m.i-36])
+   }
+  })
+ }
+ r.watch=setInterval(()=>{
+  if(r.conn?.open)r.conn.send({type:'ping'})
+  if((!r.id||id||r.conn)&&Date.now()-r.last>30000)fail()
+ },4000)
+ r.peer.on('error',()=>{if(!r.conn?.open)fail()})
+ r.peer.on('disconnected',()=>{if(!r.conn?.open)fail()})
+ r.peer.on('connection',c=>id?c.close():attach(c))
+ r.peer.on('open',key=>{
+  if(room!==r||r.error)return
+  if(id)attach(r.peer.connect(id,{reliable:true}))
+  else{r.id=key;lobby()}
+ })
+}
+$('#online').onclick=()=>room?lobby():popup('連線對戰','房主用筒子，朋友用萬子。開房會結束目前對局。<br><br>使用 PeerJS 配對及點對點連線，請只邀請信任嘅朋友。部分網絡會阻擋直連，連唔到可試轉 Wi-Fi 或流動數據。',()=>connectRoom(null),'開房')
 start(false)
+const inviteId=location.hash.match(/^#room=([a-zA-Z0-9-]{8,80})$/)
+if(inviteId)popup('朋友邀請你對戰','你會用萬子。只加入信任嘅朋友開嘅房間，點對點連線可能會向對方顯示你嘅 IP。',()=>connectRoom(inviteId[1]),'加入房間')
+
 </script></html>
