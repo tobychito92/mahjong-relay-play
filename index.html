@@ -1,0 +1,156 @@
+<!doctype html><html lang="zh-HK"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>麻雀接龍</title>
+<style>
+*{box-sizing:border-box;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(ellipse at center,#146655,#073e37 60%,#022823);color:#fff5dc;font:16px system-ui;display:grid;place-items:center;min-height:100dvh}
+body:before{content:'';position:fixed;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='155' height='155'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.78' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");opacity:.12}
+main{width:min(94vw,60dvh,600px);container-type:inline-size;position:relative;padding:2dvh 0;display:grid;gap:2.2cqw}
+header,footer,.row,.middle,.buttons,.fan{display:flex;align-items:center;justify-content:space-between}
+header{margin-bottom:2cqw}
+h1{font:900 6.6cqw 'Noto Serif CJK HK',serif;letter-spacing:.15em;margin:0;color:#ffdfa0;text-shadow:0 3px 3px #001f17}
+.line{height:1px;width:16%;background:linear-gradient(90deg,transparent,#dbb472);position:relative}
+.line:after{content:'';width:1.3cqw;aspect-ratio:1;background:#edca8b;transform:rotate(45deg);position:absolute;right:0;top:-.65cqw}
+.rev{transform:rotate(180deg)}
+button{cursor:pointer;color:inherit;font:inherit;padding:0;background:none;border:none}
+.icon{width:9cqw;aspect-ratio:1;border:1px solid #ffebb43d;border-radius:50%;display:grid;place-items:center;background:#001e1e44;color:#ffe2ac}
+.icon svg,footer svg{width:4.6cqw;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.row{gap:2cqw;font-size:3.7cqw;font-weight:600;height:8cqw}
+.row .tile{width:5.2cqw;font-size:4cqw}
+.track{height:1.1cqw;flex:1;background:#001c1977;border-radius:1em;overflow:hidden}
+.track div{height:100%;background:#ffda88}
+small{color:#b2cec3;font-size:3cqw}
+em{font:600 2.9cqw system-ui;background:#ffe1a0;color:#32331c;border-radius:1em;padding:.5cqw 2cqw}
+.grid,.nums{display:grid;grid-template-columns:repeat(9,1fr);gap:1.55cqw 1cqw}
+.nums{text-align:center;font:600 3cqw system-ui;color:#d2e2ce;margin:1cqw 0 1.4cqw}
+.nums b{color:#ffda73}
+.tile{display:grid;place-items:center;aspect-ratio:.81;position:relative;border-radius:12%;background:linear-gradient(145deg,#fffef4,#f7edcf);box-shadow:0 .55cqw #c2b08b,0 1cqw 1cqw #001610b3;font:bold 4.6cqw/1 'Noto Serif CJK HK',serif;color:#14306b}
+.tile span{color:#b11e23}
+.tile svg{width:90%}
+.back{background:linear-gradient(135deg,#ffdf85,#eab34b 58%,#f3c366);box-shadow:inset 0 0 0 .33cqw #ffdf85,inset 0 -.6cqw .5cqw #a26522,0 .46cqw #976222,0 .88cqw #e9d6a9,0 1.3cqw 1cqw #001912ad}
+.back:before{content:'';position:absolute;inset:7%;border:1px solid #ac681e66;border-radius:10%;box-shadow:0 1px #fff1ab85}
+.back:after{content:'';width:38%;aspect-ratio:1;transform:rotate(45deg);border:1px solid #b06b235c;outline:1px solid #fff1a449;outline-offset:2px;background:radial-gradient(circle,#b8752455 18%,transparent 21%)}
+.hole{background:#001e1b77;box-shadow:inset 0 2px 5px #001b18;border:1px dashed #e7cb8766}
+.target{outline:.58cqw solid #9fffe1;z-index:1;filter:drop-shadow(0 0 1cqw #62ffcc)}
+.grid button:enabled:hover{transform:translateY(-.6cqw);filter:brightness(1.12)}
+.middle{margin:2.4cqw 0 .5cqw;padding:2cqw 0;justify-content:center;gap:6cqw;background:linear-gradient(90deg,transparent,#00292399,transparent);border-block:1px solid;border-image:linear-gradient(90deg,transparent,#cfb47999,transparent) 1}
+.fan{width:22cqw;height:15cqw;justify-content:center}
+.fan .tile{width:11cqw;flex:none;margin:0 -2.4cqw}
+.fan .tile:first-child:not(:only-child){transform:rotate(-17deg)}
+.fan .tile:nth-child(2){transform:rotate(17deg)}
+.fan .tile:last-child{transform:translateY(-1cqw)}
+.info{min-width:42cqw;font-size:3.4cqw;color:#daebe0}
+strong{display:block;font-size:4.8cqw;color:#ffdfa0;margin-bottom:.6cqw}
+footer{margin-top:3cqw;font-size:3.4cqw}
+.buttons{background:#001f1c88;border:1px solid #ffe6b533;border-radius:4em;padding:.8cqw}
+.buttons button{padding:1.6cqw 4cqw;border-radius:4em}
+.on,.gold{background:linear-gradient(#ffeab5,#edc37e);color:#29382b;font-weight:bold}
+#reset{display:flex;align-items:center;gap:1cqw;padding:2cqw}
+dialog{background:#083e36;color:#fff3d8;width:min(90vw,380px);border:1px solid #d3b276;border-radius:20px;padding:24px;line-height:1.65}
+dialog::backdrop{background:#001b19bb;backdrop-filter:blur(4px)}
+dialog h2{margin:0;color:#ffda90}
+dialog button{padding:10px 18px;border-radius:24px;margin-top:12px}
+@media(max-aspect-ratio: 53/100){main{gap:4cqw}.tile{aspect-ratio:.75}}
+</style>
+<main>
+<header><button class=icon id=help aria-label=玩法><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 1 1 8 4q-3 2-3 4M12 20v.2"/></svg></button><i class=line></i><h1>麻雀接龍</h1><i class="line rev"></i><button class=icon id=sound aria-label=音效><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path id=waves d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button></header>
+<section></section><div class=middle aria-live=polite><div class=fan></div><div class=info></div></div><section></section>
+<footer><div class=buttons><button id=solo>人機對戰</button><button id=duo>雙人對戰</button></div><button id=reset><svg viewBox="0 0 24 24"><path d="M4 10a8.5 8.5 0 1 1 2 8M4 4v6h6"/></svg>重新開局</button></footer>
+</main><dialog></dialog>
+<script>
+const $=s=>document.querySelector(s), modal=$('dialog'), ranks='一二三四五六七八九'
+let deck,turn,held,score,steps,timer,busy,dual=false,muted=false,ctx
+function face(id){
+ let n=id%9+1
+ if(id>=9)return '<div>'+ranks[n-1]+'<br><span>萬</span></div>'
+ let spots=['','4','17','048','0268','02468','023568','0123568','01235678','012345678'][n]
+ let svg='<svg viewBox="0 0 60 76">'
+ for(let i of spots){
+ let x=30+(i%3-1)*(n<7?14:18),y=38+(Math.floor(i/3)-1)*23
+ let color=['#0b3466','#087057','#bb2630'][n===5&&i==4?2:n>=7?Math.floor(i/3):i%3]
+ svg+='<g transform="translate('+x+' '+y+') scale('+(n===1?2.8:n<7?1.18:1)+')"><circle r="8.5" fill="'+color+'"/><circle r="5.6" fill="'+(n===1?'#06785e':color)+'" stroke="#fff9da" stroke-width=".8"/><circle r="3" fill="'+(n===1?'#bf2834':color)+'" stroke="#fff9da"/></g>'
+ }
+ return svg+'</svg>'
+}
+const tile=id=>'<div class="tile">'+face(id)+'</div>'
+function start(mode){
+ clearTimeout(timer);dual=mode;deck=Array.from({length:72},(_,i)=>i%18)
+ for(let i=71;i;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+ turn=steps=0;held=null;score=[0,0];busy=false;render()
+}
+function allowed(i){
+ return Math.floor(i/36)===turn&&(held===null?deck[i]>=0:deck[i]!==-2&&i%9===held%9)
+}
+const bot=()=>turn===1&&!dual
+const player=p=>dual?'玩家'+(p?'二':'一'):p?'電腦':'你'
+function render(){
+ clearTimeout(timer)
+ $('#solo').className=dual?'':'on';$('#duo').className=dual?'on':''
+ let done=score[turn]===36
+ document.querySelectorAll('section').forEach((section,k)=>{
+ let p=1-k
+ section.innerHTML='<div class=row>'+tile(p?9:0)+player(p)+' · '+(p?'萬子':'筒子')+(turn===p?'<em>'+(done?'勝出':'出牌中')+'</em>':'')+'<div class=track><div style="width:'+score[p]/.36+'%"></div></div><div>'+score[p]+' <small>/ 36</small></div></div><div class=nums>'+Array.from({length:9},(_,j)=>turn===p&&held!==null&&held%9===j?'<b>'+(j+1)+'</b>':'<span>'+(j+1)+'</span>').join('')+'</div><div class=grid></div>'
+ let grid=section.lastChild
+ for(let i=p*36;i<(p+1)*36;i++){
+ let b=document.createElement('button'),v=deck[i]
+ b.disabled=done||bot()||!allowed(i)
+ b.className='tile '+(v===-1?'hole':v===-2?'':'back')+(!b.disabled&&held!==null?' target':'')
+ if(v===-2)b.innerHTML=face(p*9+i%9)
+ b.setAttribute('aria-label','第'+(i%9+1)+'列 '+(v===-1?'空位':v===-2?'已排好':'暗牌'))
+ b.onclick=()=>move(i,b);grid.append(b)
+ }
+ })
+ $('.fan').innerHTML=held===null?tile(11)+tile(4)+tile(0):tile(held)
+ $('.info').innerHTML='<strong>'+(done?player(turn)+'贏咗！':held===null?(steps?'斷纜 · ':'')+'輪到'+player(turn):player(turn)+' · '+ranks[held%9]+(turn?'萬':'筒'))+'</strong>'+(done?'已經排齊 36 隻牌':bot()?'電腦揀牌中…':held===null?'揀一隻自己嘅暗牌翻開':'揀第 '+(held%9+1)+' 列嘅發光牌位')
+ if(done)popup(player(turn)+'贏咗！','筒子 '+score[0]+'　對　萬子 '+score[1],()=>start(dual),'再玩一局')
+ else if(bot()&&!modal.open)timer=setTimeout(()=>{
+ let list=deck.map((_,i)=>i).filter(allowed),i=list[Math.floor(Math.random()*list.length)]
+ move(i,document.querySelectorAll('.grid button')[i-36])
+ },650)
+}
+function clickSound(){
+ if(muted||!window.AudioContext)return
+ ctx??=new AudioContext()
+ for(let f of [840,1640,2460]){
+ let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime
+ o.frequency.value=f+Math.random()*100;g.gain.setValueAtTime(.065,t);g.gain.exponentialRampToValueAtTime(.0001,t+.07)
+ o.connect(g).connect(ctx.destination);o.start();o.stop(t+.08)
+ }
+}
+async function move(i,b){
+ if(busy||modal.open||!allowed(i))return
+ busy=true;steps++;clickSound()
+ let a=b.getBoundingClientRect(),c=$('.fan').getBoundingClientRect(),dx=c.x+c.width/2-a.x-a.width/2,dy=c.y+c.height/2-a.y-a.height/2
+ let fly='translate('+dx+'px,'+dy+'px) scale(1.13)'
+ let next=deck[i],animations=[]
+ function animate(id,frames){
+ let el=document.createElement('div');el.className='tile';el.innerHTML=face(id)
+ el.style.cssText='position:fixed;z-index:5;pointer-events:none;left:'+a.x+'px;top:'+a.y+'px;width:'+a.width+'px;height:'+a.height+'px;font-size:'+a.width*.46+'px'
+ document.body.append(el)
+ animations.push(el.animate(frames,{duration:310,easing:'ease-in-out'}).finished.then(()=>el.remove()))
+ }
+ $('.fan').style.opacity=0
+ if(held!==null)animate(held,[{transform:fly},{transform:'none'}])
+ if(next>=0)animate(next,[{transform:'rotateY(90deg)'},{transform:fly}])
+ await Promise.all(animations)
+ $('.fan').style.opacity=1
+ deck[i]=held===null?-1:-2
+ if(held!==null)score[turn]++
+ held=next<0?null:next
+ if(score[turn]<36)turn=held===null?1-turn:Math.floor(held/9)
+ busy=false;render()
+}
+function popup(title,msg,fn,label){
+ if(busy)return
+ clearTimeout(timer)
+ modal.innerHTML='<h2>'+title+'</h2><p>'+msg+'</p>'+(fn?'<button>返回</button>':'')+'<button class=gold>'+(label||'知道喇')+'</button>'
+ modal.onclick=e=>{if(e.target.tagName==='BUTTON'){modal.close();if(e.target.className&&fn)fn()}}
+ modal.showModal()
+}
+modal.onclose=()=>{if(bot()&&score[turn]<36)render()}
+$('#help').onclick=()=>popup('點樣玩？','筒子先手，喺自己嗰邊揀一隻暗牌翻開。<br><br>筒子歸下方，萬子歸上方。按牌面數字，揀相應直列嘅發光位置換牌。換出邊家嘅牌，就輪到嗰家繼續。<br><br>填咗空位就斷纜，由另一家重新翻暗牌。先排好 36 隻就贏。雙人模式可以兩個人用同一部機輪流玩。')
+function change(mode){if(steps)popup('重新開局？','而家呢局嘅進度會清除。',()=>start(mode),'開新局');else start(mode)}
+$('#reset').onclick=()=>change(dual)
+$('#solo').onclick=()=>dual&&change(false)
+$('#duo').onclick=()=>!dual&&change(true)
+$('#sound').onclick=()=>{muted=!muted;$('#waves').style.visibility=muted?'hidden':'visible';if(!muted)clickSound()}
+start(false)
+</script></html>
