@@ -99,19 +99,55 @@ main:has(#table:not([hidden])) header{margin:0}
 let room=null
 const $=s=>document.querySelector(s), modal=$('dialog'), ranks='一二三四五六七八九'
 let deck,turn,held,score,steps,timer,busy,dual=false,muted=false,ctx
-function face(id){
- let n=id%9+1
- if(id>=18)return '<div style="color:green">'+ranks[n-1]+'<br>索</div>'
- if(id>=9)return '<div>'+ranks[n-1]+'<br><span>萬</span></div>'
- let spots=['','4','17','048','0268','02468','023568','0123568','01235678','012345678'][n]
- let svg='<svg viewBox="0 0 60 76">'
- for(let i of spots){
- let x=30+(i%3-1)*(n<7?14:18),y=38+(Math.floor(i/3)-1)*23
- let color=['#0b3466','#087057','#bb2630'][n===5&&i==4?2:n>=7?Math.floor(i/3):i%3]
- svg+='<g transform="translate('+x+' '+y+') scale('+(n===1?2.8:n<7?1.18:1)+')"><circle r="8.5" fill="'+color+'"/><circle r="5.6" fill="'+(n===1?'#06785e':color)+'" stroke="#fff9da" stroke-width=".8"/><circle r="3" fill="'+(n===1?'#bf2834':color)+'" stroke="#fff9da"/></g>'
- }
- return svg+'</svg>'
+const ink={B:'#112e73',G:'#00604c',R:'#ae1226'}
+const strokes=[
+ 'M9 18 Q21 19 50 15',
+ 'M16 10 L43 8 M9 27 L51 24',
+ 'M15 6 L44 5 M18 17 L41 15 M9 29 L51 27',
+ 'M11 7 L13 30 M12 8 L49 6 L47 29 M24 9 Q25 19 17 23 M34 8 L34 18 Q34 22 43 19 M13 28 L47 27',
+ 'M13 6 L46 4 M27 7 L21 28 M15 17 L41 15 L39 27 M8 30 L51 28',
+ 'M26 4 L32 10 M9 16 L50 13 M23 21 Q20 26 12 30 M37 20 Q44 24 47 30',
+ 'M9 20 L50 11 M27 4 L26 23 Q25 33 48 27 L48 21',
+ 'M23 12 Q21 22 10 29 M32 6 Q37 21 50 27',
+ 'M12 14 L40 10 L36 25 Q35 32 50 28 L51 22 M26 4 Q26 23 11 31'
+]
+const wan='M8 42 L52 40 M20 38 L22 45 M40 37 L38 45 M15 48 L16 59 M16 48 L45 47 L44 58 L16 59 M17 54 L44 52 M30 48 L29 68 M10 63 L11 74 M11 64 L50 62 L49 74 L44 72 M19 70 L39 67 M37 65 L41 70'
+const dots=[
+ [],[[30,23,'B'],[30,53,'G']],[[14,16,'B'],[30,38,'R'],[46,60,'G']],
+ [[15,18,'B'],[45,18,'G'],[15,58,'G'],[45,58,'B']],
+ [[15,16,'B'],[45,16,'G'],[30,38,'R'],[15,60,'G'],[45,60,'B']],
+ [[17,13,'G'],[43,13,'G'],[17,41,'R'],[43,41,'R'],[17,63,'R'],[43,63,'R']],
+ [[11,10,'G'],[30,18,'G'],[49,26,'G'],[19,45,'R'],[41,45,'R'],[19,65,'R'],[41,65,'R']],
+ [9,28,47,66].flatMap(y=>[[20,y,'B'],[40,y,'B']]),
+ [15,38,61].flatMap((y,k)=>[11,30,49].map(x=>[x,y,'BRG'[k]]))
+]
+function circle(x,y,r,c){return `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`}
+function tong(n){
+ if(n===1)return [27,22,20,16,14,10,8].map((r,i)=>circle(30,38,r,[ink.B,'#e3c67c',ink.G,'#fff5da',ink.R,'#d8ab50','#fffbe8'][i])).join('')+
+ Array.from({length:24},(_,j)=>`<path transform="rotate(${j*15} 30 38)" d="M30 12v3" stroke="#7292bb" stroke-width="1.4"/>`).join('')
+ let r=[0,0,12,11,11,10.8,10.3,9.2,9,9][n]
+ return dots[n-1].map(([x,y,c])=>[1,.71,.63,.38,.29].map((k,i)=>circle(x,y,r*k,i%2?'#fff2cb':ink[c])).join('')).join('')
 }
+const bird=`<g fill="#00604c"><path d="M26 20 Q24 10 34 9 Q46 7 44 24 C51 39 42 53 26 52 L9 72 L16 48 Q10 38 28 29 Q36 20 26 20Z"/>
+<path fill="#14316e" d="M31 30 Q18 29 7 58 Q29 51 37 36 L16 49Z M26 51 L21 72 L32 53Z"/>
+<path fill="#ae1226" d="M29 14L16 19L29 20 M33 10L29 3L40 9L46 5L42 15 M33 23 Q47 32 38 43 Q51 33 42 22Z"/>
+<path d="M35 50L38 58L46 58 M29 52L30 62H38" fill="none" stroke="#ae1226" stroke-width="3"/></g>`+circle(34,15,3.6,'#fff')+circle(34,15,2,ink.B)
+function bamboo(n){
+ if(n===1)return bird
+ const rows=[[],[],[1,1],[1,2],[2,2],[2,1,2],[3,3],[1,3,3],[4,4],[3,3,3]][n]
+ return rows.map((size,k)=>Array.from({length:size},(_,j)=>{
+ let x=30+(j-(size-1)/2)*Math.min(25,56/size),y=(k+.5)*76/rows.length
+ let c=['','','BG','RGG','BGGB','BGRGB','GGGBBB','RGGGBBB','GGGGGGGG','GRGGRGGRG'][n][rows.slice(0,k).reduce((a,b)=>a+b,0)+j]
+ let angle=n===8?[25,-25,25,-25][j]*(k?-1:1):0
+ return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${size===4?.69:1} ${rows.length===2?1.23:.89})" fill="${ink[c]}"><rect x="-4.7" y="-11" width="9.4" height="22" rx="3"/><path d="M-7-12H7V-8H-7ZM-7-2H7V2H-7ZM-7 8H7V12H-7Z"/><path d="M-1-8V-2M-1 2V8" stroke="#f6e7bb" stroke-width="1.6"/></g>`
+ }).join('')).join('')
+}
+const artwork=Array.from({length:27},(_,id)=>{
+ let n=id%9+1
+ let art=id<9?tong(n):id>=18?bamboo(n):`<g stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="${strokes[n-1]}" stroke="${ink.B}" stroke-width="5.5"/><path d="${wan}" stroke="${ink.R}" stroke-width="3.7"/></g>`
+ return `<svg role="img" aria-label="${ranks[n-1]}${'筒萬索'[Math.floor(id/9)]}" viewBox="0 0 60 76">${art}</svg>`
+})
+function face(id){return artwork[id]}
 const tile=id=>'<div class="tile">'+face(id)+'</div>'
 const modes=['經典','閃電','道具','記憶'],faces=['🐼','🐯','🐲','🐰','🐱','🦊'],suits=['筒','萬','索']
 const phrases=['😎 睇我反勝！','🤣 多謝晒！','😱 唔係呀嘛！','👏 好波！','🔥 再嚟！']
@@ -248,7 +284,7 @@ function render(){
  b.dataset.i=i;b.disabled=preview||(room&&(!room.ready||room.pending||turn!==room.side))||done||bot()||!allowed(i)
  b.className='tile '+(v===-1?'hole':v===-2||preview||peek.includes(i)?'':'back')+(!b.disabled&&held!==null?' target':'')
  if(v>=0&&(preview||peek.includes(i)))b.innerHTML=face(v);else if(v===-2)b.innerHTML=face(p*9+i%9)
- b.setAttribute('aria-label','第'+(i%9+1)+'列 '+(v===-1?'空位':v===-2?'已排好':'暗牌'))
+ b.setAttribute('aria-label','第'+(i%9+1)+'列 '+(v===-1?'空位':v===-2?ranks[i%9]+suits[p]+'已排好':preview||peek.includes(i)?ranks[v%9]+suits[Math.floor(v/9)]:'暗牌'))
  b.onclick=()=>play(i,b);grid.append(b)
  }
  })
