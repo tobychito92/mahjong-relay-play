@@ -80,19 +80,38 @@ input::placeholder{color:#bed9d1}
 dialog img{display:block;margin:8px auto;max-width:100%}
 main:has(#table:not([hidden])){width:min(94vw,53dvh,600px)}
 main:has(#table:not([hidden])) header{margin:0}
+#home{gap:2.3cqw}.hero{padding:1cqw 0}.hero h2{font-size:8cqw}
+#modes button{padding:2cqw 0;font-size:3.8cqw}
+details{font-size:3.6cqw;background:#00292377;border-radius:3cqw;padding:2cqw 4cqw}
+summary{cursor:pointer;color:#ffe0a6}.opts{display:grid;grid-template-columns:1fr 1fr;gap:2cqw;margin:3cqw 0}
+select,textarea{font:inherit;background:#fff4d9;border-radius:8px;padding:7px;border:none}textarea{width:100%}
+.wheel{text-align:center;font-size:65px;animation:spin 1.4s ease-out}
+@keyframes spin{to{transform:rotate(1440deg)}}
+#task{color:#ffdf8f;overflow-wrap:anywhere}
+#ruleline{font-size:3cqw;text-align:center;color:#ffdb94}
+#go{position:sticky;bottom:8px;z-index:2}
+#cards{flex-wrap:wrap}
 </style>
 <main>
 <header><button class=icon id=help aria-label=玩法><svg viewBox="0 0 24 24"><path d="M7 8a5 5 0 1 1 8 4q-3 2-3 4M12 20v.2"/></svg></button><i class=line></i><h1>麻雀接龍</h1><i class="line rev"></i><button class=icon id=sound aria-label=音效><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Z"/><path id=waves d="M16 8q4 4 0 8M19 5q7 7 0 14"/></svg></button></header>
 <div id=home>
-<div class=hero><div class=fan></div><h2>雀鬥！</h2><small>麻 雀 接 龍　 ·　 2.0</small></div>
+<div class=hero><div class=fan></div><h2>雀鬥！</h2><small>麻 雀 接 龍　 ·　 3.0</small></div>
 <div class=profile><button id=avatar>🐼</button><input id=nick maxlength=6 placeholder="玩家名"><button id=stats>🏆 戰績</button></div>
 <div class=choices id=modes></div>
 <div class=choices id=players></div>
-<label><input id=series type=checkbox> 三局兩勝</label>
+<details><summary>自訂規則 · 局數及限時</summary>
+<div class=opts>
+<label><input type=checkbox id=mines> 地雷</label><label><input type=checkbox id=items> 道具</label>
+<label><input type=checkbox id=honors> 三元四風</label><label><input type=checkbox id=party> 派對轉盤</label>
+<select id=series aria-label=局數><option value=1>單局</option><option value=2>三局兩勝</option><option value=3>五局三勝</option></select>
+<select id=limit aria-label=每步限時><option value=0>不限時</option><option value=5>5 秒</option><option value=8>8 秒</option><option value=15>15 秒</option></select>
+</div><textarea id=tasks placeholder="自訂轉盤任務，每行一項。留空用預設任務"></textarea>
+<small>模式本身嘅規則優先。極速只支援人機或連線，可加轉盤同局數。闖關固定單人。</small></details>
+
 <button class=gold id=go>開始對戰</button>
 <div class=profile><input id=code inputmode=numeric maxlength=6 placeholder="輸入 6 位房號"><button id=join>加入房間 →</button></div>
 </div>
-<div id=table hidden><div id=bar></div>
+<div id=table hidden><div id=bar></div><div id=ruleline></div>
 <section id=third></section><section></section><div class=middle aria-live=polite><div class=fan></div><div class=info></div></div><section></section>
 <div id=cards></div><footer><button id=homeBtn>⌂ 主頁</button><button id=online>房間</button><button id=emoji>😎 表情</button><button id=reset>重新開局</button></footer></div><div id=toast></div></main><dialog></dialog>
 <script src="qr.js"></script><script src="peer.js"></script><script>
@@ -149,7 +168,7 @@ const artwork=Array.from({length:27},(_,id)=>{
 })
 function face(id){return artwork[id]}
 const tile=id=>'<div class="tile">'+face(id)+'</div>'
-const modes=['經典','閃電','道具','記憶'],faces=['🐼','🐯','🐲','🐰','🐱','🦊'],suits=['筒','萬','索']
+const modes=['經典','閃電','道具','記憶','地雷','Bingo','極速','闖關','字牌','派對'],faces=['🐼','🐯','🐲','🐰','🐱','🦊'],suits=['筒','萬','索']
 const phrases=['😎 睇我反勝！','🤣 多謝晒！','😱 唔係呀嘛！','👏 好波！','🔥 再嚟！']
 const powers=['👁 天眼','🧲 磁石','🔀 洗牌','🛡 護盾','💣 炸彈','🍀 幸運星','⏳ 凍結','↩ 反悔']
 let mode=0,kind=0,count=2,best=1,wins,combo,peak,hands,shield,frozen,peek,deadline,preview,previous,notice,recorded,roundId,rounds=0
@@ -169,43 +188,175 @@ function choose(selector,labels,fn){
  el.append(b)
  })
 }
-choose('#modes',['🀄 經典<span>原汁原味</span>','⚡ 閃電<span>每步限時 5 秒</span>','🎴 道具<span>每排 4 隻抽卡</span>','🧠 記憶<span>開局睇牌 5 秒</span>'],i=>mode=i)
+const levels=['排好一條橫行','記牌 5 秒後完成全盤','避開地雷完成全盤','道具與字牌混戰','每步 5 秒終極戰']
+let level=Math.min(5,Math.max(1,parseInt(localStorage.mjStage)||1))
+let rules={},plant=-1,traps={},bonus={},placed=[],winner=-1,locks=[],blind=[],raceHands=[],raceSeq=[],tasks=[],prize='',lastEvent='',stage=0,bingoRow=-1
+const defaults=['講個爛笑話','模仿一隻動物','讚贏家三句','擺個搞笑姿勢','講一件童年趣事','下局改個花名']
+const mix=a=>{for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+const positions=p=>Array.from({length:36},(_,i)=>p*36+i)
+const side=()=>room?.side||0
+const race=()=>mode===6
+const ended=()=>winner>=0
+const active=()=>plant>=0?plant:turn
+function configure(id){
+ if(id){mode=0;kind=3;rules={};return true}
+ stage=mode===7?level:0
+ if(stage){kind=0;mode=[0,5,3,4,2,1][stage]}
+ if(race()&&kind!==0&&kind!==3){toast('極速對戰請揀人機或連線開房');return false}
+ rules={mines:!race()&&(mode===4||(!stage&&$('#mines').checked)),items:!race()&&(mode===2||(!stage&&$('#items').checked)),honors:!race()&&(mode===8||stage===4||(!stage&&$('#honors').checked)),bingo:mode===5,limit:race()?0:mode===1?5:stage?0:+$('#limit').value,party:mode===9||(!stage&&$('#party').checked)}
+ tasks=$('#tasks').value.split('\n').map(s=>s.trim().slice(0,45)).filter(Boolean)
+ if(!tasks.length)tasks=defaults
+ return true
+}
+function setupRound(){
+ winner=plant=bingoRow=-1;traps={};bonus={};placed=[];lastEvent=prize=''
+ locks=wins.map(()=>0);blind=locks.slice();raceSeq=locks.slice();raceHands=wins.map(()=>null)
+ nextBot=Date.now()+950
+ if(race())deck=[...mix(positions(0).map(i=>i%9)),...mix(positions(0).map(i=>9+i%9))]
+ if(rules.honors)wins.forEach((_,p)=>mix(positions(p)).slice(0,7).forEach((i,j)=>bonus[i]=j))
+ if(rules.mines){plant=0;preview=false;deadline=Date.now()+15000}
+}
+function mineTurn(i){
+ if(plant<0||!positions((plant+1)%count).includes(i)||placed.includes(i))return
+ placed.push(i)
+ if(placed.length===3)finishPlant()
+ else render()
+}
+function finishPlant(){
+ const available=mix(positions((plant+1)%count).filter(i=>!placed.includes(i)))
+ while(placed.length<3)placed.push(available.pop())
+ placed.forEach(i=>traps[i]=Math.floor(Math.random()*5))
+ placed=[];plant++
+ if(plant===count){plant=-1;preview=mode===3;resetClock()}
+ else deadline=Date.now()+15000
+ render()
+}
+function sayEffect(msg){
+ lastEvent=msg;toast(msg)
+ if(room?.ready)room.conn.send({type:'effect',msg})
+}
+function effects(i,p){
+ const q=(p+1)%count
+ const dark=x=>positions(x).filter(k=>deck[k]>=0)
+ const shuffle=arr=>{const a=mix(arr.map(j=>deck[j]));arr.forEach((j,k)=>deck[j]=a[k])}
+ if(traps[i]!==undefined){
+ const t=traps[i];delete traps[i];previous=null
+ let msg=['💣 炸彈','🧊 下次得兩秒','🌀 暗牌洗亂','👻 隱藏提示','🎁 獲贈道具'][t]
+ if(shield[p]&&t!==4){shield[p]=false;msg='🛡 護盾擋住地雷'}
+ else if(t===0){
+ const a=pick(positions(p).filter(j=>deck[j]===-2)),b=pick(dark(p))
+ if(a!==undefined&&b!==undefined){deck[a]=deck[b];deck[b]=p*9+a%9;score[p]--}
+ else{frozen[p]=2;msg='💣 改為限時兩秒'}
+ }else if(t===1)frozen[p]=2
+ else if(t===2)shuffle(dark(p))
+ else if(t===3)blind[p]=1
+ else grant(p)
+ sayEffect(msg)
+ }
+ if(bonus[i]===undefined)return
+ const t=bonus[i];delete bonus[i];previous=null
+ let msg=['中 · 百搭補位','發 · 抽兩張卡','白 · 清除負面效果','東 · 睇下家四張牌','南 · 洗亂下家一列','西 · 封印下家三步','北 · 獲得護盾'][t]
+ if(t===0){
+ // Exchange a hidden tile with a matching tile to preserve all four copies.
+ const dest=pick(dark(p))
+ if(dest!==undefined){
+ const src=deck.indexOf(p*9+dest%9)
+ if(src>=0){deck[src]=deck[dest];deck[dest]=-2;score[p]++}
+ else shield[p]=true
+ }else shield[p]=true
+ }else if(t===1){grant(p);grant(p)}
+ else if(t===2){locks[p]=blind[p]=0;frozen[p]=false}
+ else if(t===3){const view=mix(dark(q)).slice(0,4).map(j=>ranks[deck[j]%9]+suits[Math.floor(deck[j]/9)]).join(' ');feedback('東 '+view);return}
+ else if((t===4||t===5)&&shield[q]){shield[q]=false;msg='護盾擋住風牌'}
+ else if(t===4){const col=pick(dark(q))%9;shuffle(dark(q).filter(j=>j%9===col))}
+ else if(t===5)locks[q]=3
+ else shield[p]=true
+ sayEffect(msg)
+}
+function won(p){
+ if(rules.bingo)for(let k=0;k<4;k++){
+ const a=p*36+k*9
+ if(deck.slice(a,a+9).every(v=>v===-2)){bingoRow=k;return true}
+ }
+ return score[p]===36
+}
+function finish(p){
+ winner=turn=p;wins[p]++
+ if(rules.party&&wins[p]>=best)prize=pick(tasks)
+}
+function raceMove(p,i){
+ if(!race()||ended()||!Number.isInteger(i)||Math.floor(i/36)!==p)return
+ const h=raceHands[p],v=deck[i]
+ if(h===null?v<0:v===-2||h%9!==i%9)return
+ deck[i]=h===null?-1:-2
+ if(h!==null)score[p]++
+ raceHands[p]=v<0?null:v;raceSeq[p]++;steps++
+ held=raceHands[0];turn=0
+ if(p===0){combo=v<0?0:combo+1;peak=Math.max(peak,combo);clickSound()}
+ if(won(p))finish(p)
+ render()
+}
+let nextBot=0
+setInterval(()=>{
+ if(!deck||!race()||dual||ended()||modal.open||Date.now()<nextBot)return
+ nextBot=Date.now()+950
+ const h=raceHands[1]
+ raceMove(1,pick(positions(1).filter(i=>h===null?deck[i]>=0:deck[i]!==-2&&i%9===h%9)))
+},150)
+function result(final){
+ let text='比分 '+wins.join(' : ')+'<br>最高連擊 '+peak
+ if(stage){
+ if(turn===0){level=stage===5?1:stage+1;localStorage.mjStage=level}
+ text+='<br>'+ (turn?'再試一次！':stage===5?'五關全破！':'下一關 · '+levels[level-1])
+ }
+ if(prize)text+='<div class=wheel>🎡</div><div id=task></div>'
+ if(room?.side)text+='<br>等房主開局'
+ popup(player(turn)+(rules.bingo?' Bingo！':'贏咗'+(final?'全場！':'呢局！')),text,room?.side?null:()=>{
+ if(stage){mode=7;configure(null)}
+ start(dual)
+ },room?.side?'知道喇':stage&&!turn?'繼續闖關':final?'再戰':'下一局')
+ if(prize){const t=$('#task'),chosen=prize;t.textContent='轉盤抽選中…';let ticks=0;const drum=setInterval(()=>{clickSound();if(++ticks>=10){clearInterval(drum);t.textContent='輸家任務 · '+chosen}},140)}
+}
+
+choose('#modes',['🀄 經典<span>原汁原味</span>','⚡ 閃電<span>每步限時 5 秒</span>','🎴 道具<span>每排 4 隻抽卡</span>','🧠 記憶<span>開局睇牌 5 秒</span>','💣 地雷<span>15 秒埋 3 粒雷</span>','🎯 Bingo<span>排齊一橫行</span>','🏁 極速<span>同時鬥快排牌</span>','🏆 闖關<span>單人 · 第 '+level+' 關</span>','🀄 三元四風<span>七款字牌技能</span>','🎡 派對<span>輸家轉任務</span>'],i=>{mode=i;if(i===7||i===6&&[1,2].includes(kind))$('#players button').click()})
 choose('#players',['人機對戰','同機雙人','同機三人','連線開房'],i=>{kind=i;$('#go').textContent=i===3?'建立房間':'開始對戰'})
 $('#home .fan').innerHTML=tile(11)+tile(4)+tile(0)
 $('#stats').onclick=()=>popup('本機戰績','人機及連線勝場 '+stats.won+' / '+stats.played+'<br>最高連擊 '+stats.peak+'<br><br>'+[stats.won?'🏅 初出茅廬':'🔒 首勝解鎖',stats.peak>=9?'🐉 一條龍':'🔒 連擊 9 次解鎖',stats.won>=100?'👑 雀神':'🔒 贏 100 局解鎖'].join('<br>'))
 function begin(id){
+ if(!configure(id))return
  localStorage.nick=$('#nick').value;localStorage.avatar=$('#avatar').textContent
- count=kind===2&&!id?3:2;wins=Array(count).fill(0);best=$('#series').checked?2:1
+ count=kind===2&&!id?3:2;wins=Array(count).fill(0);best=stage?1:+$('#series').value
  $('#home').hidden=true;$('#table').hidden=false;$('#third').hidden=count===2
  if(id||kind===3)connectRoom(id)
  else start(kind!==0)
 }
-$('#go').onclick=()=>kind===3?popup('開房','只邀請信任嘅朋友。直連可能顯示 IP，部分網絡會阻擋連線。',()=>begin(null),'開房'):begin(null)
+$('#go').onclick=()=>kind===3&&mode!==7?popup('開房','只邀請信任嘅朋友。直連可能顯示 IP，部分網絡會阻擋連線。',()=>begin(null),'開房'):begin(null)
 function join(id){
  if(!/^[0-9]{6}$/.test(id))return toast('請輸入六位數房號')
  popup('加入房間 '+id,'你會用萬子。只加入信任嘅朋友嘅房間，直連可能顯示 IP。',()=>begin(id),'加入房間')
 }
 $('#join').onclick=()=>join($('#code').value)
 function resetClock(){
- deadline=Date.now()+(preview||mode===1?5000:frozen[turn]?3000:0)
+ deadline=Date.now()+(plant>=0?15000:preview?5000:frozen[turn]?(frozen[turn]===2?2000:3000):rules.limit*1000)
 }
 function randomMove(){
  const i=pick(deck.map((_,i)=>i).filter(allowed))
  if(i!==undefined)move(i,$('[data-i="'+i+'"]'))
 }
 setInterval(()=>{
- if(!deck||busy||score.includes(36)||room&&!room.ready)return
- if(!preview&&mode!==1&&!frozen[turn])return
+ if(!deck||busy||ended()||room&&!room.ready)return
+ if(plant<0&&!preview&&!rules.limit&&!frozen[turn])return
  let ms=deadline-Date.now()
  $('#clock').textContent=(preview?'記牌 ':'⏱ ')+Math.max(0,Math.ceil(ms/1000))+'s'
  if(ms>0||room?.side||modal.open&&!room)return
+ if(plant>=0){finishPlant();return}
  if(preview){preview=false;resetClock();render()}
  else randomMove()
 },150)
 function grant(p){if(hands[p].length<3)hands[p].push(Math.floor(Math.random()*powers.length))}
 function feedback(msg){if(room?.ready&&turn===1)room.conn.send({type:'tip',msg});else toast(msg)}
 function use(k){
- if(busy||room&&!room.ready||preview||score.includes(36)||mode!==2||!Number.isInteger(k)||k<0||k>=hands[turn].length)return
+ if(busy||room&&!room.ready||preview||ended()||plant>=0||locks[turn]||!Number.isInteger(k)||k<0||k>=hands[turn].length)return
  if(room?.side){if(room.pending)return;room.conn.send({type:'power',k,steps});return}
  let p=turn,q=(p+1)%count,card=hands[p][k]
  let cells=(side,test)=>deck.map((_,i)=>i).filter(i=>Math.floor(i/36)===side&&test(i))
@@ -232,9 +383,10 @@ function use(k){
 }
 function extra(done){
  let mine=!room||room.side===turn
- $('#bar').innerHTML='<b>'+modes[mode]+' · '+(best===2?'先贏兩局':'單局')+'</b><span>'+wins.join(' : ')+'</span><span id=clock></span><b>'+ (combo>=10?'雀神降臨':combo>=7?'🔥 ':combo>=3?'✨ ':'')+combo+' Combo</b>'
+ $('#bar').innerHTML='<b>'+modes[mode]+' · '+(best===3?'先贏三局':best===2?'先贏兩局':'單局')+'</b><span>'+wins.join(' : ')+'</span><span id=clock></span><b>'+ (combo>=10?'雀神降臨':combo>=7?'🔥 ':combo>=3?'✨ ':'')+combo+' Combo</b>'
+ $('#ruleline').textContent=[stage?'第 '+stage+' 關 · '+levels[stage-1]:'',rules.bingo?'排齊一橫行': '',rules.mines?'💣 地雷':'',rules.items?'🎴 道具':'',rules.honors?'🀄 字牌':'',rules.party?'🎡 轉盤':'',locks[turn]?'封印 '+locks[turn]+' 步':''].filter(Boolean).join(' · ')
  $('#cards').replaceChildren()
- if(mode===2&&(!room||room.ready&&!room.pending)&&!done&&mine&&!bot()&&!preview){
+ if(plant<0&&(rules.items||hands[turn].length)&&!locks[turn]&&(!room||room.ready&&!room.pending)&&!done&&mine&&!bot()&&!preview){
  hands[turn].forEach((v,i)=>{let b=document.createElement('button');b.textContent=powers[v];b.onclick=()=>use(i);$('#cards').append(b)})
  if(!hands[turn].length)$('#cards').textContent='每排 4 隻抽卡 · 最多 3 張'
  }
@@ -254,7 +406,7 @@ function extra(done){
  stats.peak=Math.max(stats.peak,peak);localStorage.mjStats=JSON.stringify(stats)
  document.body.animate([{filter:'brightness(1.6)'},{filter:'none'}],600)
  let final=wins[turn]>=best
- popup(player(turn)+'贏咗'+(final?'全場！':'呢局！'),'比分 '+wins.join(' : ')+'<br>本局最高連擊 '+peak+(room?.side?'<br>等房主開局':''),room?.side?null:()=>start(dual),room?.side?'知道喇':final?'再戰':'下一局')
+ result(final)
  }
 }
 
@@ -264,44 +416,50 @@ function start(local){
  preview=mode===3;turn=0;resetClock()
  clearTimeout(timer);dual=local;deck=Array.from({length:36*count},(_,i)=>i%(9*count))
  for(let i=deck.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
- turn=steps=0;held=null;score=wins.map(()=>0);busy=false;render()
+ turn=steps=0;held=null;score=wins.map(()=>0);busy=false;setupRound();resetClock();render()
 }
 function allowed(i){
+ if(plant>=0)return Math.floor(i/36)===(plant+1)%count&&!placed.includes(i)
  return Math.floor(i/36)===turn&&(held===null?deck[i]>=0:deck[i]!==-2&&i%9===held%9)
 }
-const bot=()=>turn===1&&!dual
+const bot=()=>active()===1&&!dual&&!race()
 const player=p=>room?(p===room.side?name():room.other||'對手'):p===0?name():dual?'玩家'+(p===1?'二':'三'):'電腦'
 function render(){
  clearTimeout(timer)
  $('#online').hidden=!room
- let done=score[turn]===36
+ let done=ended()
  document.querySelectorAll('section').forEach((section,k)=>{
  let p=2-k;if(p>=count)return
- section.innerHTML='<div class=row>'+tile(p*9)+player(p)+' · '+suits[p]+(shield[p]?'🛡':'')+(turn===p?'<em>'+(done?'勝出':'出牌中')+'</em>':'')+'<div class=track><div style="width:'+score[p]/.36+'%"></div></div><div>'+score[p]+' <small>/ 36</small></div></div><div class=nums>'+Array.from({length:9},(_,j)=>turn===p&&held!==null&&held%9===j?'<b>'+(j+1)+'</b>':'<span>'+(j+1)+'</span>').join('')+'</div><div class=grid></div>'
+ section.innerHTML='<div class=row>'+tile(p*9)+player(p)+' · '+suits[p]+(shield[p]?'🛡':'')+(active()===p?'<em>'+(done?'勝出':plant>=0?'佈雷中':'出牌中')+'</em>':'')+'<div class=track><div style="width:'+score[p]/.36+'%"></div></div><div>'+score[p]+' <small>/ 36</small></div></div><div class=nums>'+Array.from({length:9},(_,j)=>turn===p&&held!==null&&held%9===j?'<b>'+(j+1)+'</b>':'<span>'+(j+1)+'</span>').join('')+'</div><div class=grid></div>'
+ if(blind[turn]&&turn===p)section.querySelector('.nums').style.visibility='hidden'
  let grid=section.lastChild
  for(let i=p*36;i<(p+1)*36;i++){
  let b=document.createElement('button'),v=deck[i]
- b.dataset.i=i;b.disabled=preview||(room&&(!room.ready||room.pending||turn!==room.side))||done||bot()||!allowed(i)
- b.className='tile '+(v===-1?'hole':v===-2||preview||peek.includes(i)?'':'back')+(!b.disabled&&held!==null?' target':'')
+ b.dataset.i=i;b.disabled=preview||(room&&(!room.ready||room.pending||active()!==room.side))||done||bot()||!allowed(i)
+ b.className='tile '+(v===-1?'hole':v===-2||preview||peek.includes(i)?'':'back')+(!b.disabled&&held!==null&&!blind[turn]?' target':'')
  if(v>=0&&(preview||peek.includes(i)))b.innerHTML=face(v);else if(v===-2)b.innerHTML=face(p*9+i%9)
  b.setAttribute('aria-label','第'+(i%9+1)+'列 '+(v===-1?'空位':v===-2?ranks[i%9]+suits[p]+'已排好':preview||peek.includes(i)?ranks[v%9]+suits[Math.floor(v/9)]:'暗牌'))
+ if(plant>=0&&(!room||room.side===plant)&&placed.includes(i)){b.className='tile';b.textContent='💣'}
  b.onclick=()=>play(i,b);grid.append(b)
  }
  })
  $('#table .fan').innerHTML=held===null?tile(11)+tile(4)+tile(0):tile(held)
- $('.info').innerHTML='<strong>'+(done?player(turn)+'贏咗！':held===null?(steps?'斷纜 · ':'')+'輪到'+player(turn):player(turn)+' · '+ranks[held%9]+suits[turn])+'</strong>'+(done?'已經排齊 36 隻牌':bot()?'電腦揀牌中…':held===null?'揀一隻自己嘅暗牌翻開':'揀第 '+(held%9+1)+' 列嘅發光牌位')
+ $('.info').innerHTML='<strong>'+(done?player(turn)+'贏咗！':held===null?(steps?'斷纜 · ':'')+'輪到'+player(turn):player(turn)+' · '+ranks[held%9]+suits[turn])+'</strong>'+(done?(rules.bingo?'橫行完成！':'已經排齊 36 隻牌'):bot()?'電腦揀牌中…':held===null?'揀一隻自己嘅暗牌翻開':'揀第 '+(held%9+1)+' 列嘅發光牌位')
+ if(race()&&!done&&held===null)$('.info').innerHTML='<strong>極速對戰</strong>即刻翻牌，鬥快排齊！'
+ if(plant>=0)$('.info').innerHTML='<strong>'+player(plant)+'秘密佈雷</strong>揀下家 3 個位置 · '+placed.length+'/3'
  extra(done)
  if(room){
   if(!room.ready)$('.info').innerHTML='<strong>等待連線</strong>撳「連線對戰」查看房間'
-  else if(!done&&(room.side!==turn||room.pending))$('.info').innerHTML='<strong>連線中 · '+(room.side?'你係萬子':'你係筒子')+'</strong>等待對手…'
+  else if(!done&&!preview&&(room.side!==active()||room.pending))$('.info').innerHTML='<strong>連線中 · '+(room.side?'你係萬子':'你係筒子')+'</strong>等待對手…'
   if(done&&room.side)$('.info').innerHTML+='<br>等房主開新局'
-  if(room.ready&&!room.side)room.conn.send({type:'board',deck:deck.map((v,i)=>v<0||preview||turn===1&&peek.includes(i)?v:0),turn,held,score,steps,mode,best,wins,combo,peak,shield,frozen,preview,ms:deadline-Date.now(),peek:turn===1?peek:[],cards:hands[1],roundId,name:name()})
+  if(room.ready&&!room.side)room.conn.send({type:'board',rules,plant,placed:plant===1?placed:[],winner,locks,blind,raceSeq,raceHands,prize,deck:deck.map((v,i)=>v<0||preview||turn===1&&peek.includes(i)?v:0),turn,held,score,steps,mode,best,wins,combo,peak,shield,frozen,preview,ms:deadline-Date.now(),peek:turn===1?peek:[],cards:hands[1],roundId,name:name()})
   return
  }
+ if(plant>=0&&bot()&&!modal.open){timer=setTimeout(finishPlant,650);return}
  if(!done&&!preview&&bot()&&!modal.open)timer=setTimeout(()=>{
  if(hands[turn].length&&hands[turn][0]!==7)use(0)
  randomMove()
- },650)
+ },stage?1000-stage*130:650)
 }
 function clickSound(){
  if(muted||!window.AudioContext)return
@@ -314,7 +472,7 @@ function clickSound(){
 }
 async function move(i,b){
  if(busy||(!room&&modal.open)||!allowed(i))return
- if(preview||score.includes(36))return
+ if(preview||ended()||plant>=0||race())return
  clearTimeout(timer)
  previous={p:turn,deck:deck.slice(),held,score:score.slice(),combo}
  busy=true;steps++;clickSound()
@@ -334,15 +492,16 @@ async function move(i,b){
  $('#table .fan').style.opacity=1
  deck[i]=held===null?-1:-2
  let old=turn
- frozen[turn]=false;peek=[]
+ frozen[turn]=false;peek=[];blind[turn]=0;locks[turn]=Math.max(0,locks[turn]-1)
  if(held!==null){
  score[turn]++;combo++;peak=Math.max(combo,peak)
- if(mode===2&&score[turn]%4===0)grant(turn)
- if(mode===2&&combo===5)grant(turn)
+ if(rules.items&&score[turn]%4===0)grant(turn)
+ if(rules.items&&combo===5)grant(turn)
  if([3,5,7,10].includes(combo)){toast(combo===10?'🔥 雀神降臨！':'✨ '+combo+' Combo！');setTimeout(clickSound,90)}
  }
  held=next<0?null:next
- if(score[turn]===36)wins[turn]++
+ if(next>=0)effects(i,old)
+ if(won(turn))finish(turn)
  else turn=held===null?(turn+1)%count:Math.floor(held/9)
  if(turn!==old||held===null)combo=0
  resetClock()
@@ -355,8 +514,8 @@ function popup(title,msg,fn,label){
  modal.onclick=e=>{if(e.target.tagName==='BUTTON'){modal.close();if(e.target.className&&fn)fn()}}
  modal.showModal()
 }
-modal.onclose=()=>{if(deck&&bot()&&score[turn]<36)render()}
-$('#help').onclick=()=>popup('點樣玩？','筒子先手，喺自己嗰邊揀一隻暗牌翻開。<br><br>筒子歸下方，萬子歸上方。按牌面數字，揀相應直列嘅發光位置換牌。換出邊家嘅牌，就輪到嗰家繼續。<br><br>填咗空位就斷纜，由另一家重新翻暗牌。先排好 36 隻就贏。三人局加入索子，斷纜順次換人。<br><br>道具局每排 4 隻或連擊 5 次抽卡。天眼睇 3 隻，磁石搵自己花色，幸運星睇 2 個可揀位置。護盾擋一次攻擊，洗牌打亂下家暗牌，炸彈令下家少一隻明牌，凍結限下家 3 秒。反悔只限連續出牌。')
+modal.onclose=()=>{if(deck&&bot()&&!ended())render()}
+$('#help').onclick=()=>popup('點樣玩？','筒子先手，喺自己嗰邊揀一隻暗牌翻開。<br><br>筒子歸下方，萬子歸上方。按牌面數字，揀相應直列嘅發光位置換牌。換出邊家嘅牌，就輪到嗰家繼續。<br><br>填咗空位就斷纜，由另一家重新翻暗牌。先排好 36 隻就贏。三人局加入索子，斷纜順次換人。<br><br>道具局每排 4 隻或連擊 5 次抽卡。天眼睇 3 隻，磁石搵自己花色，幸運星睇 2 個可揀位置。護盾擋一次攻擊，洗牌打亂下家暗牌，炸彈令下家少一隻明牌，凍結限下家 3 秒。反悔只限連續出牌。<br><br>地雷局每人有 15 秒喺下家牌陣埋 3 粒雷，逾時自動補位。同機玩請其他人暫時望開。踩中可能倒扣一張、縮短時限、洗牌、隱藏提示或抽卡。<br><br>字牌藏喺暗牌下，翻開即發動。中自動補位、發抽兩卡、白清除負面效果、東睇下家四張、南洗一列、西封印三步、北加護盾。<br><br>Bingo 先排齊一橫行就贏。極速局各自排自己花色，填空位後繼續抽牌。派對局全場輸家一齊做轉盤任務。')
 $('#homeBtn').onclick=()=>popup('返回主頁？','今局進度會清除。',home,'返回主頁')
 function home(){history.replaceState(null,'',location.pathname);location.reload()}
 $('#reset').onclick=()=>room?.side?toast('等房主開局'):popup('重新開局？','保留未完系列嘅比分。',()=>start(dual),'開局')
@@ -368,6 +527,13 @@ $('#emoji').onclick=()=>{
 }
 $('#sound').onclick=()=>{muted=!muted;$('#waves').style.visibility=muted?'hidden':'visible';if(!muted)clickSound()}
 function play(i,b){
+ if(ended()||!allowed(i)||busy||room&&(!room.ready||room.pending||room.side!==active()))return
+ if(plant>=0||race()){
+ if(room?.side){room.pending=true;room.conn.send({type:plant>=0?'mine':'race',i,seq:raceSeq[1],roundId});render()}
+ else if(plant>=0)mineTurn(i)
+ else raceMove(0,i)
+ return
+ }
  if(!room)return move(i,b)
  if(!room.ready||room.pending||room.side!==turn||busy)return
  if(room.side){
@@ -402,7 +568,7 @@ function lobby(){
 function connectRoom(id){
  if(!window.Peer){$('#table').hidden=true;$('#home').hidden=false;return popup('未能連線','請重新整理網頁再試。')}
  const code=id||String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000)
- const r=room={side:id?1:0,id,peer:id?new Peer({secure:true}):new Peer('mjr2-'+code,{secure:true}),last:Date.now()}
+ const r=room={side:id?1:0,id,peer:id?new Peer({secure:true}):new Peer('mjr3-'+code,{secure:true}),last:Date.now()}
  start(true)
  lobby()
  let retries=0
@@ -410,7 +576,7 @@ function connectRoom(id){
   if(room===r&&!r.error&&r.peer.open&&retries++<3){
    const stale=r.conn;r.conn=null;r.ready=false;r.pending=false;r.last=Date.now()
    stale?.close();toast('連線中斷，重新配對中…');render()
-   if(id)setTimeout(()=>{if(room===r&&!r.conn&&!r.error)attach(r.peer.connect('mjr2-'+id,{reliable:true}))},1800)
+   if(id)setTimeout(()=>{if(room===r&&!r.conn&&!r.error)attach(r.peer.connect('mjr3-'+id,{reliable:true}))},1800)
    return
   }
   if(room!==r||r.error)return
@@ -437,6 +603,11 @@ function connectRoom(id){
   })
   c.on('data',m=>{
    if(room!==r||r.error||!m||c!==r.conn)return
+   if(id&&m.type==='effect'){toast(String(m.msg).slice(0,30));return}
+   if(!id&&r.ready&&m.roundId===roundId&&!ended()){
+    if(m.type==='mine'&&plant===1){mineTurn(m.i);return}
+    if(m.type==='race'&&race()&&m.seq===raceSeq[1]){raceMove(1,m.i);return}
+   }
    if(m.type==='hello'&&!id){r.other=safe(m.name);render();return}
    if(m.type==='tip'&&id)toast(safe(m.msg))
    if(m.type==='chat'&&Number.isInteger(m.i)&&phrases[m.i]){toast(phrases[m.i]);return}
@@ -444,16 +615,21 @@ function connectRoom(id){
    if(m.type==='power'&&!id&&turn===1&&r.ready&&steps===m.steps){use(m.k);return}
    r.last=Date.now()
    if(id&&m.type==='board'&&Array.isArray(m.deck)&&m.deck.length===72&&m.deck.every(v=>Number.isInteger(v)&&v>=-2&&v<18)&&[0,1].includes(m.turn)&&(m.held===null||Number.isInteger(m.held)&&m.held>=0&&m.held<18)&&Array.isArray(m.score)&&m.score.length===2&&m.score.every(Number.isInteger)&&Number.isInteger(m.steps)){
-    if(![0,1,2,3].includes(m.mode)||![1,2].includes(m.best)||![m.wins,m.peek,m.cards].every(a=>Array.isArray(a)&&a.every(Number.isInteger))||![m.shield,m.frozen].every(Array.isArray)||![m.combo,m.peak,m.roundId].every(Number.isInteger))return
+    if(!m.rules||!Number.isInteger(m.mode)||!modes[m.mode]||![-1,0,1].includes(m.winner)||![-1,0,1].includes(m.plant)||![m.placed,m.locks,m.blind,m.raceSeq,m.raceHands].every(Array.isArray)||!m.locks.every(Number.isInteger)||![1,2,3].includes(m.best)||![m.wins,m.peek,m.cards].every(a=>Array.isArray(a)&&a.every(Number.isInteger))||![m.shield,m.frozen].every(Array.isArray)||![m.combo,m.peak,m.roundId].every(Number.isInteger))return
+    if(!m.raceHands.every(v=>v===null||Number.isInteger(v)&&v>=0&&v<18))return
     if(!r.ready||roundId!==m.roundId)modal.close()
     r.other=safe(m.name)
     ;({mode,best,wins,combo,peak,shield,frozen,preview,peek,roundId}=m)
+    ;({deck,turn,held,score,steps}=m)
+    ;({rules,plant,placed,winner,locks,blind,raceSeq,raceHands}=m)
+    prize=String(m.prize||'').slice(0,45)
+    if(race()&&!ended()){turn=1;held=raceHands[1]}
     hands=[[],m.cards];deadline=Date.now()+Number(m.ms)
     r.ready=true;r.pending=false
-    ;({deck,turn,held,score,steps}=m)
+
     render()
     if(steps)clickSound()
-   }else if(!id&&m.type==='move'&&r.ready&&turn===1&&!score.includes(36)&&steps===m.steps&&Number.isInteger(m.i)&&allowed(m.i)){
+   }else if(!id&&m.type==='move'&&r.ready&&plant<0&&!race()&&turn===1&&!ended()&&steps===m.steps&&Number.isInteger(m.i)&&allowed(m.i)){
     move(m.i,document.querySelectorAll('.grid button')[m.i-36])
    }
   })
@@ -468,7 +644,7 @@ function connectRoom(id){
  r.peer.on('open',key=>{
   if(room!==r||r.error)return
   if(r.conn)return
-  if(id)attach(r.peer.connect('mjr2-'+id,{reliable:true}))
+  if(id)attach(r.peer.connect('mjr3-'+id,{reliable:true}))
   else{r.id=code;lobby()}
  })
 }
